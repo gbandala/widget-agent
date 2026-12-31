@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { checkPromptInjection, INJECTION_BLOCKED_MESSAGE } from '../../src/lib/security/promptGuard'
 import { filterPII, containsPII } from '../../src/lib/security/piiFilter'
 import { checkScope, SCOPE_DECLINE_MESSAGE } from '../../src/lib/security/scopeGuard'
+import { buildLeadNotification } from '../../src/lib/email/emailService'
 import { checkGibberish, GIBBERISH_RESPONSE } from '../../src/lib/security/gibberishGuard'
 
 // ── promptGuard ───────────────────────────────────────────────────────────────
@@ -109,8 +110,9 @@ describe('checkGibberish', () => {
   it('detects gibberish inputs', () => {
     assert.equal(checkGibberish('jjjjjjjj').isGibberish, true)
     assert.equal(checkGibberish('aaaaaaaaa').isGibberish, true)
-    assert.equal(checkGibberish('12345678').isGibberish, true)
     assert.equal(checkGibberish('x').isGibberish, true)
+    assert.equal(checkGibberish('???').isGibberish, true)
+    assert.equal(checkGibberish('').isGibberish, true)
   })
 
   it('passes real messages', () => {
@@ -119,7 +121,24 @@ describe('checkGibberish', () => {
     assert.equal(checkGibberish('quiero automatizar mi negocio').isGibberish, false)
   })
 
+  it('passes phones, amounts, numbers and emojis', () => {
+    for (const text of ['55 1234 5678', '+52 (55) 5555-5555', '12345678', '5', '10', '$100,000', '👍', '❤', 'gano 1000000 al mes']) {
+      assert.equal(checkGibberish(text).isGibberish, false, text)
+    }
+  })
+
   it('GIBBERISH_RESPONSE is defined and non-empty', () => {
     assert.ok(GIBBERISH_RESPONSE.length > 0)
+  })
+})
+
+// ── aviso de prospecto ────────────────────────────────────────────────────────
+
+describe('buildLeadNotification', () => {
+  it('includes only the available data and keeps the subject on one line', () => {
+    const { subject, text } = buildLeadNotification({ name: 'Ana\nLópez', phone: '55 1234 5678', email: null })
+    assert.equal(subject, 'Prospecto de Serena: Ana López')
+    assert.match(text, /Teléfono: 55 1234 5678/)
+    assert.doesNotMatch(text, /Correo/)
   })
 })

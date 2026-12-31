@@ -10,7 +10,7 @@ import { checkGibberish, GIBBERISH_RESPONSE } from '@/lib/security/gibberishGuar
 import { filterPII } from '@/lib/security/piiFilter'
 import { checkRateLimit, checkMessageVelocity } from '@/lib/security/rateLimiter'
 import { db } from '@/lib/db'
-import { sendWelcomeEmail } from '@/lib/email/emailService'
+import { sendWelcomeEmail, sendLeadNotification } from '@/lib/email/emailService'
 
 // ---- Token validation cache (60s TTL) ----
 type TokenCacheEntry = {
@@ -400,6 +400,15 @@ export async function POST(req: NextRequest) {
                 WHERE id = ${sessionId}
               `
             }
+            // Aviso al equipo (best-effort, no bloquea)
+            sendLeadNotification({
+              name: leadName,
+              email,
+              summary: conversationSummary,
+              score: leadScore,
+              sourceUrl,
+            }).catch(err => console.error('[captureEmail] lead notification error:', err))
+
             // Alternar variante A/B por sesión para prueba social
             const variant = leadId && leadId.charCodeAt(0) % 2 === 0 ? 'B' : 'A'
             // Enviar email de bienvenida (best-effort, no bloquea)
@@ -428,14 +437,24 @@ export async function POST(req: NextRequest) {
         }),
         execute: async ({ preference, phone }) => {
           try {
+            let lead: { name: string | null; email: string } | undefined
             if (sessionId) {
-              await db`
+              const rows = await db<{ name: string | null; email: string }[]>`
                 UPDATE widget_leads
                 SET contact_preference = ${preference},
                     phone = ${phone ?? null}
                 WHERE session_id = ${sessionId}
+                RETURNING name, email
               `
+              lead = rows[0]
             }
+            sendLeadNotification({
+              name: lead?.name,
+              email: lead?.email,
+              phone,
+              preference,
+              sourceUrl,
+            }).catch(err => console.error('[captureContactPreference] lead notification error:', err))
             return { success: true }
           } catch {
             return { success: false }

@@ -52,6 +52,47 @@ export async function sendWelcomeEmail({
   return data
 }
 
+// ── Aviso interno de prospecto ────────────────────────────────────────────────
+
+export interface LeadNotification {
+  name?: string | null
+  email?: string | null
+  phone?: string | null
+  preference?: string | null
+  summary?: string | null
+  score?: number | null
+  sourceUrl?: string | null
+}
+
+/** Texto plano: los datos vienen del visitante y no deben interpretarse como HTML. */
+export function buildLeadNotification(lead: LeadNotification): { subject: string; text: string } {
+  const who = (lead.name || lead.email || lead.phone || 'sin nombre').replace(/\s+/g, ' ').slice(0, 80)
+  const rows: [string, string | number | null | undefined][] = [
+    ['Nombre', lead.name],
+    ['Correo', lead.email],
+    ['Teléfono', lead.phone],
+    ['Prefiere', lead.preference],
+    ['Puntaje', lead.score],
+    ['Resumen', lead.summary],
+    ['Página', lead.sourceUrl],
+  ]
+  return {
+    subject: `Prospecto de Serena: ${who}`,
+    text: rows
+      .filter(([, value]) => value !== null && value !== undefined && value !== '')
+      .map(([label, value]) => `${label}: ${value}`)
+      .join('\n'),
+  }
+}
+
+/** Avisa al equipo. Destinatarios en LEAD_NOTIFY_EMAILS, separados por coma. */
+export async function sendLeadNotification(lead: LeadNotification) {
+  const to = (process.env.LEAD_NOTIFY_EMAILS ?? '').split(',').map(e => e.trim()).filter(Boolean)
+  if (to.length === 0) throw new Error('LEAD_NOTIFY_EMAILS no configurada')
+  const { error } = await getResend().emails.send({ from: FROM, to, ...buildLeadNotification(lead) })
+  if (error) throw new Error(`Lead notification error: ${error.message}`)
+}
+
 // ── Shared helpers ────────────────────────────────────────────────────────────
 
 function summaryBlock(summary: string): string {
@@ -83,7 +124,7 @@ function caseStudyBlock(): string {
   return `
     <tr><td style="background:#fff;padding:20px 36px 0">
       <div style="background:#f8fafc;border-radius:8px;padding:16px 20px;border:1px solid #e2e8f0">
-        <p style="margin:0 0 4px;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#64748b;font-weight:600">Ejemplo real</p>
+        <p style="margin:0 0 4px;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#64748b;font-weight:600">Ejemplo</p>
         <p style="margin:0 0 8px;font-size:14px;color:#0f172a;font-weight:600;line-height:1.4">Despacho contable — tablero de rentabilidad por cliente</p>
         <p style="margin:0 0 12px;font-size:13px;color:#475569;line-height:1.6">3 clientes absorbían el 60% del tiempo y generaban solo el 22% del ingreso. El tablero lo detectó en 30 minutos.</p>
         <a href="https://demo.clariifica.com/dsp-x7k2/v2" style="font-size:13px;color:#0891B2;font-weight:600;text-decoration:none">Ver tablero de ejemplo →</a>
