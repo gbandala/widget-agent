@@ -22,6 +22,7 @@ export async function GET(req: NextRequest) {
     const slots = await getAvailableSlots(date)
     return NextResponse.json({ slots })
   } catch (err) {
+    console.error('[appointments] availability error:', err instanceof Error ? err.message : err)
     return NextResponse.json(
       { slots: [], message: 'No se pudo obtener disponibilidad en este momento.' },
       { status: 200 } // 200 para que el widget maneje el mensaje cordial

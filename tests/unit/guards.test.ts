@@ -9,6 +9,7 @@ import { checkPromptInjection, INJECTION_BLOCKED_MESSAGE } from '../../src/lib/s
 import { filterPII, containsPII } from '../../src/lib/security/piiFilter'
 import { checkScope, SCOPE_DECLINE_MESSAGE } from '../../src/lib/security/scopeGuard'
 import { buildLeadNotification } from '../../src/lib/email/emailService'
+import { buildSlots, dateInTimeZone, zonedTimeToUtc } from '../../src/features/appointments/services/slots'
 import { checkGibberish, GIBBERISH_RESPONSE } from '../../src/lib/security/gibberishGuard'
 
 // ── promptGuard ───────────────────────────────────────────────────────────────
@@ -140,5 +141,37 @@ describe('buildLeadNotification', () => {
     assert.equal(subject, 'Prospecto de Serena: Ana López')
     assert.match(text, /Teléfono: 55 1234 5678/)
     assert.doesNotMatch(text, /Correo/)
+  })
+})
+
+// ── horarios de la agenda ─────────────────────────────────────────────────────
+
+describe('appointment slots', () => {
+  const base = {
+    date: '2027-01-05', startHour: '15:00', endHour: '20:00', timeZone: 'America/Mexico_City',
+    durationMinutes: 30, busy: [], now: new Date('2027-01-04T12:00:00Z'),
+  }
+
+  it('offers Mexico City hours regardless of the server time zone', () => {
+    const slots = buildSlots(base)
+    assert.equal(slots.length, 10)
+    assert.equal(slots[0].start, '2027-01-05T21:00:00.000Z')
+    assert.match(slots[0].label, /^Martes.* · 15:00 – 15:30$/)
+    assert.equal(slots[9].end, '2027-01-06T02:00:00.000Z')
+  })
+
+  it('skips busy and past slots', () => {
+    const slots = buildSlots({
+      ...base,
+      now: new Date('2027-01-05T21:10:00Z'),
+      busy: [{ start: new Date('2027-01-05T21:45:00Z'), end: new Date('2027-01-05T22:15:00Z') }],
+    })
+    assert.equal(slots[0].start, '2027-01-05T22:30:00.000Z')
+    assert.equal(slots.length, 7)
+  })
+
+  it('handles the local date near midnight and daylight saving time', () => {
+    assert.equal(dateInTimeZone(new Date('2027-01-06T03:00:00Z'), 'America/Mexico_City'), '2027-01-05')
+    assert.equal(zonedTimeToUtc('2027-07-01', '15:00', 'America/New_York').toISOString(), '2027-07-01T19:00:00.000Z')
   })
 })

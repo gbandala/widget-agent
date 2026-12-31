@@ -4,7 +4,7 @@
  */
 import { createServer } from 'http'
 import { google } from 'googleapis'
-import { readFileSync } from 'fs'
+import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 
 // Cargar .env.local
@@ -56,13 +56,14 @@ const server = createServer(async (req, res) => {
     const { tokens } = await oauth2Client.getToken(code)
     res.end('<h2>✓ ¡Listo! Puedes cerrar esta pestaña.</h2>')
 
-    console.log('════════════════════════════════════════')
-    console.log('  REFRESH TOKEN OBTENIDO:')
-    console.log('════════════════════════════════════════')
-    console.log('\n  ' + tokens.refresh_token)
-    console.log('\n  Agrega esto en Vercel:')
-    console.log('  GOOGLE_REFRESH_TOKEN=' + tokens.refresh_token)
-    console.log('\n════════════════════════════════════════\n')
+    if (!tokens.refresh_token) throw new Error('Google no devolvió refresh token')
+    const line = 'GOOGLE_REFRESH_TOKEN=' + tokens.refresh_token
+    const current = readFileSync(envPath, 'utf-8')
+    const updated = /^GOOGLE_REFRESH_TOKEN=.*$/m.test(current)
+      ? current.replace(/^GOOGLE_REFRESH_TOKEN=[^\r\n]*/m, () => line)
+      : current.trimEnd() + '\n' + line + '\n'
+    writeFileSync(envPath, updated)
+    console.log('Permiso guardado en .env.local (no se muestra).')
   } catch (e) {
     res.end('Error: ' + e.message)
     console.error(e)

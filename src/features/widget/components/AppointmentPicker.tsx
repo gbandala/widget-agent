@@ -27,16 +27,18 @@ export function AppointmentPicker({
   const [date, setDate] = useState(() => {
     const d = new Date()
     d.setDate(d.getDate() + 1)
-    return d.toISOString().split('T')[0]
+    return d.toLocaleDateString('en-CA')
   })
 
   const loadSlots = async (targetDate: string) => {
     setLoading(true)
     setSelected(null)
+    setError(null)
     try {
       const res = await fetch(`/api/appointments?date=${targetDate}`)
-      const { slots: newSlots } = await res.json()
+      const { slots: newSlots, message } = await res.json()
       setSlots(newSlots ?? [])
+      if (message) setError(message)
     } catch {
       setError('No se pudo cargar la disponibilidad')
     } finally {
@@ -76,13 +78,13 @@ export function AppointmentPicker({
 
   return (
     <div className="border border-green-200 bg-green-50 rounded-xl p-4 space-y-3">
-      <p className="text-sm font-medium text-gray-800">Selecciona una fecha y horario:</p>
+      <p className="text-sm font-medium text-gray-800">Selecciona una fecha y horario (hora del centro de México):</p>
 
       {/* Date picker */}
       <input
         type="date"
         value={date}
-        min={new Date().toISOString().split('T')[0]}
+        min={new Date().toLocaleDateString('en-CA')}
         onChange={e => setDate(e.target.value)}
         className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 bg-white"
       />
@@ -90,7 +92,7 @@ export function AppointmentPicker({
       {/* Slots */}
       {loading ? (
         <p className="text-xs text-gray-400 text-center py-2">Verificando disponibilidad...</p>
-      ) : slots.length === 0 ? (
+      ) : slots.length === 0 && error ? null : slots.length === 0 ? (
         <p className="text-xs text-gray-500 text-center py-2">
           No hay horarios disponibles para esta fecha. Prueba con otra fecha.
         </p>

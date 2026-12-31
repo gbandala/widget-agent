@@ -1,13 +1,14 @@
 import { getCalendarClient, CALENDAR_ID, DEFAULT_MEETING_DURATION_MINUTES } from '@/lib/google/calendarClient'
 import type { AppointmentSlot, CreateAppointmentInput } from '../types'
 import { db } from '@/lib/db'
+import { buildSlots, dateInTimeZone, zonedTimeToUtc } from './slots'
 
 /**
  * Obtiene los slots libres del calendario para una fecha dada.
  * Usa FreeBusy API para detectar bloques ocupados.
  */
 export async function getAvailableSlots(
-  date?: string, // YYYY-MM-DD, default hoy+1
+  date?: string, // YYYY-MM-DD, default hoy
   durationMinutes = DEFAULT_MEETING_DURATION_MINUTES
 ): Promise<AppointmentSlot[]> {
   const calendar = getCalendarClient()
@@ -15,80 +16,29 @@ export async function getAvailableSlots(
   // Configuración desde env
   const availableDays = (process.env.APPOINTMENTS_AVAILABLE_DAYS ?? '1,2,3,4,5,6')
     .split(',').map(Number)
-  const [startH, startM] = (process.env.APPOINTMENTS_START_HOUR ?? '15:00').split(':').map(Number)
-  const [endH, endM]     = (process.env.APPOINTMENTS_END_HOUR   ?? '20:00').split(':').map(Number)
-  const timezone = process.env.APPOINTMENTS_TIMEZONE ?? 'America/Mexico_City'
+  const startHour = process.env.APPOINTMENTS_START_HOUR ?? '15:00'
+  const endHour = process.env.APPOINTMENTS_END_HOUR ?? '20:00'
+  const timeZone = process.env.APPOINTMENTS_TIMEZONE ?? 'America/Mexico_City'
 
-  // Fecha objetivo en la zona horaria configurada
-  const dateStr = date ?? new Date(
-    new Date().toLocaleString('en-US', { timeZone: timezone })
-  ).toLocaleDateString('en-CA') // YYYY-MM-DD mañana
+  const now = new Date()
+  const targetDate = date ?? dateInTimeZone(now, timeZone)
 
-  // Verificar día disponible (calcular day-of-week en timezone correcto)
-  const dayOfWeek = new Date(
-    new Date(`${dateStr}T12:00:00`).toLocaleString('en-US', { timeZone: timezone })
-  ).getDay()
+  const dayOfWeek = new Date(`${targetDate}T12:00:00Z`).getUTCDay()
   if (!availableDays.includes(dayOfWeek)) return []
 
-  // Construir inicio y fin como ISO strings en la timezone configurada
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const startOfDay = new Date(`${dateStr}T${pad(startH)}:${pad(startM)}:00`)
-  const endOfDay   = new Date(`${dateStr}T${pad(endH)}:${pad(endM)}:00`)
-
-  // Obtener eventos ocupados
   const freeBusy = await calendar.freebusy.query({
     requestBody: {
-      timeMin: startOfDay.toISOString(),
-      timeMax: endOfDay.toISOString(),
+      timeMin: zonedTimeToUtc(targetDate, startHour, timeZone).toISOString(),
+      timeMax: zonedTimeToUtc(targetDate, endHour, timeZone).toISOString(),
       items: [{ id: CALENDAR_ID }],
     },
   })
+  const busy = (freeBusy.data.calendars?.[CALENDAR_ID]?.busy ?? []).map(b => ({
+    start: new Date(b.start!),
+    end: new Date(b.end!),
+  }))
 
-  const busySlots = freeBusy.data.calendars?.[CALENDAR_ID]?.busy ?? []
-
-  // Generar slots de durationMinutes y filtrar ocupados
-  const availableSlots: AppointmentSlot[] = []
-  const current = new Date(startOfDay)
-
-  while (current < endOfDay) {
-    const slotEnd = new Date(current.getTime() + durationMinutes * 60 * 1000)
-    if (slotEnd > endOfDay) break
-
-    // Verificar que el slot no solape con eventos ocupados
-    const isBusy = busySlots.some(busy => {
-      const busyStart = new Date(busy.start!)
-      const busyEnd = new Date(busy.end!)
-      return current < busyEnd && slotEnd > busyStart
-    })
-
-    if (!isBusy) {
-      const label = current.toLocaleDateString('es-MX', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'short',
-      }) + ' · ' + current.toLocaleTimeString('es-MX', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }) + ' – ' + slotEnd.toLocaleTimeString('es-MX', {
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-
-      availableSlots.push({
-        start: current.toISOString(),
-        end: slotEnd.toISOString(),
-        label: label.charAt(0).toUpperCase() + label.slice(1),
-      })
-    }
-
-    // Avanzar 30 minutos
-    current.setTime(current.getTime() + 30 * 60 * 1000)
-  }
-
-  // Calcular máximo de slots según duración del horario configurado
-  const totalMinutes = (endH * 60 + endM) - (startH * 60 + startM)
-  const maxSlots = Math.floor(totalMinutes / durationMinutes)
-  return availableSlots.slice(0, maxSlots)
+  return buildSlots({ date: targetDate, startHour, endHour, timeZone, durationMinutes, busy, now })
 }
 
 /**
