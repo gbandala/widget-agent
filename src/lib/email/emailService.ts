@@ -156,7 +156,7 @@ function privacyFooter(): string {
     <tr><td style="background:#fff;border-radius:0 0 12px 12px;padding:16px 36px 28px">
       <p style="margin:0 0 8px;font-size:11px;color:#64748b;line-height:1.6">
         <strong style="color:#0f172a">Aviso de Privacidad —</strong>
-        Tus datos son tratados por <strong>Clarifica</strong> (México) para darte seguimiento sobre los servicios de consultoría solicitados. Almacenados cifrados, no compartidos con terceros.
+        Tus datos son tratados por <strong>Clarifica</strong> (México) para darte seguimiento sobre los servicios de consultoría solicitados. Consulta con qué proveedores se procesan en el <a href="https://clariifica.com/privacidad/" style="color:#0891B2;text-decoration:none">aviso completo</a>.
         Derechos ARCO: <a href="mailto:contacto@clariifica.com" style="color:#0891B2;text-decoration:none">contacto@clariifica.com</a> · Conservación: 2 años.
       </p>
       <p style="margin:0;font-size:11px;color:#94a3b8">Si no iniciaste esta conversación, ignora este correo.</p>
